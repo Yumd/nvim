@@ -6,6 +6,21 @@ return {
 		lazy = false,
 	},
 	{
+		"stevearc/dressing.nvim",
+		lazy = false,
+		opts = {
+			input = { enabled = true },
+			select = {
+				enabled = true,
+				backend = { "telescope", "builtin" }, -- 强制尝试调用 telescope
+				builtin = {
+					relative = "editor",
+					border = "rounded", -- 让边框圆润一点
+				},
+			},
+		},
+	},
+	{
 		"nvim-telescope/telescope.nvim",
 		branch = "0.1.x",
 		dependencies = {
@@ -14,14 +29,12 @@ return {
 			{ "nvim-telescope/telescope-fzf-native.nvim", build = "make" },
 		},
 		config = function()
-			local lspconfig = require("lspconfig")
 			local capabilities = require("cmp_nvim_lsp").default_capabilities()
 
 			-- 核心修复：显式声明编码，消除红字报错
 			capabilities.offsetEncoding = { "utf-16" }
 
 			-- 标准的插件 setup 流程
-
 			vim.lsp.config("clangd", {
 				capabilities = capabilities,
 				cmd = {
@@ -32,6 +45,7 @@ return {
 			})
 
 			vim.lsp.config("lua_ls", { capabilities = capabilities })
+
 			local builtin = require("telescope.builtin")
 			local actions = require("telescope.actions")
 
@@ -53,19 +67,26 @@ return {
 				},
 			})
 
-			-- 核心快捷键：空格 + s (search) 开头
+			-- find be filename
 			vim.keymap.set("n", "<leader>ff", builtin.find_files, { desc = "查找文件" })
+			-- find by keywords
 			vim.keymap.set("n", "<leader>fg", builtin.live_grep, { desc = "全局搜索文字" })
+			-- open current list
 			vim.keymap.set("n", "<leader>fb", builtin.buffers, { desc = "查看当前打开的列表" })
+			-- open help list
 			vim.keymap.set("n", "<leader>fh", builtin.help_tags, { desc = "查找帮助文档" })
+			-- open references list
 			vim.keymap.set("n", "gr", builtin.lsp_references, { buffer = bufnr, desc = "查找应用" })
+			-- jump: go to definitions
 			vim.keymap.set("n", "gD", builtin.lsp_definitions, { buffer = bufnr, desc = "telescope跳转到定义" })
+			-- jump: go to implementations
 			vim.keymap.set(
 				"n",
 				"gi",
 				builtin.lsp_implementations,
 				{ buffer = bufnr, desc = "telescope跳转到实现" }
 			)
+			-- open document symbols
 			vim.keymap.set(
 				"n",
 				"<leader>ds",
@@ -132,10 +153,18 @@ return {
 			})
 
 			-- 这里放 LSP 的快捷键，比如 gd 跳转到定义
-			-- vim.keymap.set("n", "gd", vim.lsp.buf.definition, { desc = "跳转到定义" })
 			vim.keymap.set("n", "K", vim.lsp.buf.hover, { desc = "显示悬浮说明" })
 			vim.keymap.set("n", "<leader>rn", vim.lsp.buf.rename, { desc = "变量重命名" })
+			vim.keymap.set("n", "<leader>ca", vim.lsp.buf.code_action, { desc = "修复建议" })
 			vim.keymap.set("n", "gd", vim.lsp.buf.definition, { desc = "跳转到定义" })
+			-- 跳转到下一个错误/警告 (Next Diagnostic)
+			vim.keymap.set("n", "]d", vim.diagnostic.goto_next, { desc = "Next Diagnostic" })
+			-- 跳转到上一个错误/警告 (Previous Diagnostic)
+			vim.keymap.set("n", "[d", vim.diagnostic.goto_prev, { desc = "Reverse Diagnostic" })
+			-- 弹窗显示当前行的详细错误信息 (类似于鼠标悬停效果)
+			vim.keymap.set("n", "<leader>e", vim.diagnostic.open_float, { desc = "Show Line Diagnostic" })
+			-- 将全项目的所有错误列在底部面板中 (Quickfix List)
+			vim.keymap.set("n", "<leader>q", vim.diagnostic.setloclist, { desc = "Open Diagnostic List" })
 		end,
 	},
 	-- 3. CMP 代码自动补全 nvim-cmp
