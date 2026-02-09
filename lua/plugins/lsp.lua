@@ -1,5 +1,5 @@
 return {
-	-- 1. 核心高亮插件
+	-- 1. 代码高亮--treesitter
 	{
 		"nvim-treesitter/nvim-treesitter",
 		build = ":TSUpdate",
@@ -14,6 +14,24 @@ return {
 			{ "nvim-telescope/telescope-fzf-native.nvim", build = "make" },
 		},
 		config = function()
+			local lspconfig = require("lspconfig")
+			local capabilities = require("cmp_nvim_lsp").default_capabilities()
+
+			-- 核心修复：显式声明编码，消除红字报错
+			capabilities.offsetEncoding = { "utf-16" }
+
+			-- 标准的插件 setup 流程
+
+			vim.lsp.config("clangd", {
+				capabilities = capabilities,
+				cmd = {
+					"clangd",
+					"--background-index",
+					"--offset-encoding=utf-16", -- 强制协议一致
+				},
+			})
+
+			vim.lsp.config("lua_ls", { capabilities = capabilities })
 			local builtin = require("telescope.builtin")
 			local actions = require("telescope.actions")
 
@@ -40,9 +58,23 @@ return {
 			vim.keymap.set("n", "<leader>fg", builtin.live_grep, { desc = "全局搜索文字" })
 			vim.keymap.set("n", "<leader>fb", builtin.buffers, { desc = "查看当前打开的列表" })
 			vim.keymap.set("n", "<leader>fh", builtin.help_tags, { desc = "查找帮助文档" })
+			vim.keymap.set("n", "gr", builtin.lsp_references, { buffer = bufnr, desc = "查找应用" })
+			vim.keymap.set("n", "gD", builtin.lsp_definitions, { buffer = bufnr, desc = "telescope跳转到定义" })
+			vim.keymap.set(
+				"n",
+				"gi",
+				builtin.lsp_implementations,
+				{ buffer = bufnr, desc = "telescope跳转到实现" }
+			)
+			vim.keymap.set(
+				"n",
+				"<leader>ds",
+				builtin.lsp_document_symbols,
+				{ buffer = bufnr, desc = "Document symbols" }
+			)
 		end,
 	},
-	-- 2. LSP 基础配置
+	-- 2. LSP 代码检测 lspconfig
 	{
 		"neovim/nvim-lspconfig",
 		dependencies = {
@@ -57,9 +89,37 @@ return {
 			})
 
 			local capabilities = require("cmp_nvim_lsp").default_capabilities()
+			capabilities.offsetEncoding = { "utf-16", "utf-8" }
 
 			vim.lsp.config("clangd", {
 				capabilities = capabilities,
+				cmd = {
+					"clangd",
+					"--background-index",
+					"--clang-tidy",
+					"--header-insertion=iwyu",
+					"--completion-style=detailed",
+					"--function-arg-placeholders",
+					"--fallback-style=llvm",
+					-- 这一行是核心：强制 clangd 使用 utf-16，绕过协议冲突
+					"--offset-encoding=utf-16",
+				},
+				filetypes = { "c", "cpp", "objc", "objcpp", "cuda" },
+				on_attach = function(client, bufnr)
+					-- 这里就是你发出的那段：创建切换头文件的命令
+					vim.api.nvim_buf_create_user_command(bufnr, "ClangdSwitch", function()
+						-- 简单的切换逻辑：
+						local params = vim.lsp.util.make_text_document_params(bufnr)
+						client.request("textDocument/switchSourceHeader", params, function(err, result)
+							if result then
+								vim.cmd.edit(vim.uri_to_fname(result))
+							end
+						end, bufnr)
+					end, { desc = "在源文件和头文件间切换" })
+
+					-- 绑定快捷键（比如按下 <leader>sw 切换）
+					vim.keymap.set("n", "<leader>sw", "<cmd>ClangdSwitch<cr>", { buffer = bufnr })
+				end,
 			})
 
 			vim.lsp.config("lua_ls", {
@@ -72,11 +132,13 @@ return {
 			})
 
 			-- 这里放 LSP 的快捷键，比如 gd 跳转到定义
-			vim.keymap.set("n", "gd", vim.lsp.buf.definition, { desc = "跳转到定义" })
+			-- vim.keymap.set("n", "gd", vim.lsp.buf.definition, { desc = "跳转到定义" })
 			vim.keymap.set("n", "K", vim.lsp.buf.hover, { desc = "显示悬浮说明" })
 			vim.keymap.set("n", "<leader>rn", vim.lsp.buf.rename, { desc = "变量重命名" })
+			vim.keymap.set("n", "gd", vim.lsp.buf.definition, { desc = "跳转到定义" })
 		end,
 	},
+	-- 3. CMP 代码自动补全 nvim-cmp
 	{
 		"hrsh7th/nvim-cmp",
 		dependencies = {
@@ -109,5 +171,18 @@ return {
 				}),
 			})
 		end,
+	},
+	-- 4. 函数提示高亮
+	{
+		"ray-x/lsp_signature.nvim",
+		event = "InsertEnter",
+		opts = {
+			bind = true,
+			handler_opts = {
+				border = "rounded",
+			},
+			floating_window = true,
+			hint_enable = true,
+		},
 	},
 }
